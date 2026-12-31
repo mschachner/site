@@ -1,8 +1,8 @@
 import { Game } from './engine.js';
 import { Renderer } from './render.js';
 import { bindKeys, bindTouch } from './input.js';
-import { generateAsync, SIZES, rateScore, ratingOf } from './generator.js';
-import { solve } from './solver.js';
+import { SIZES } from './generator.js';
+import { createQueue, startJob } from './jobs.js';
 import { encodeLevel, decodeLevel } from './share.js';
 import {
   PRESETS, COLOR_KEYS, applyTheme, cssName,
@@ -11,7 +11,6 @@ import {
 import {
   loadSettings, saveSettings, loadScores, clearScores, scoreKey, recordScore,
 } from './storage.js';
-import { randomSeed } from './rng.js';
 import { icon, mountIcons } from './icons.js';
 import { openPicker, closePicker, narrow } from './ui.js';
 
@@ -47,7 +46,7 @@ const settings = Object.assign(
 
 let game = null;
 let renderer = null;
-let phase = 'boot'; // boot | generating | ready | playing | paused | rewinding | won
+let phase = 'boot'; // boot | generating | error | ready | playing | paused | rewinding | won
 let lastRecords = { bestTime: false, bestMoves: false };
 
 const clock = {
@@ -78,92 +77,60 @@ const boardEl = $('board');
 const overlayEl = $('overlay');
 const panelEl = $('panel');
 
-// ---------- generation service (worker with main-thread fallback) ----------
-
-const genService = (() => {
-  let worker = null;
-  let reqId = 0;
-  function makeWorker() {
-    try {
-      return new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-    } catch {
-      return null;
-    }
-  }
-  return {
-    cancel() {
-      if (worker) {
-        worker.terminate();
-        worker = null;
-      }
-      reqId++;
-    },
-    generate(params, onProgress) {
-      const id = ++reqId;
-      worker = worker ?? makeWorker();
-      if (!worker) return generateAsync(params, onProgress);
-      return new Promise((resolve, reject) => {
-        const w = worker;
-        w.onmessage = (e) => {
-          if (e.data.id !== id) return;
-          if (e.data.type === 'progress') onProgress?.(e.data);
-          else resolve(e.data.result);
-        };
-        w.onerror = (err) => {
-          worker = null;
-          reject(err);
-        };
-        w.postMessage({ id, params });
-      });
-    },
-  };
-})();
-
 // ---------- puzzle lifecycle ----------
 
+const queue = createQueue();
+let generating = null;
+let importing = null;
 let genStart = 0;
 
+function puzzleParams() {
+  return {
+    difficulty: settings.difficulty,
+    size: settings.size,
+    boxes: Number(settings.boxes),
+    austere: !!settings.austere,
+  };
+}
+
+function paramsChanged() {
+  queue.clear();
+  if (phase === 'playing' || phase === 'won') queue.preload(puzzleParams());
+}
+
+function cancelImport() {
+  importing?.cancel();
+  importing = null;
+}
+
 async function newPuzzle() {
-  genService.cancel();
+  cancelImport();
+  generating?.cancel();
   reshuffleTheme();
   phase = 'generating';
   genStart = Date.now();
   showOverlay('generating', { attempt: 1 });
   syncHud();
-  const params = {
-    difficulty: settings.difficulty,
-    size: settings.size,
-    boxes: Number(settings.boxes),
-    seed: randomSeed(),
-    austere: !!settings.austere,
-  };
-  let puzzle = null;
-  try {
-    puzzle = await genService.generate(params, ({ attempt }) =>
-      showOverlay('generating', { attempt })
-    );
-    // Rare on expert+max boxes: every attempt timed out. One more try.
-    if (!puzzle) {
-      puzzle = await genService.generate({ ...params, seed: randomSeed() }, ({ attempt }) =>
-        showOverlay('generating', { attempt })
-      );
-    }
-  } catch (err) {
-    console.error(err);
-    puzzle = await generateAsync(params);
-  }
+  const params = puzzleParams();
+  const job = queue.take(params, ({ attempt }) => showOverlay('generating', { attempt }));
+  generating = job;
+  const puzzle = await job.promise;
+  if (job !== generating) return;
+  generating = null;
   if (!puzzle) {
     showOverlay('error');
-    phase = 'ready';
+    phase = 'error';
     return;
   }
-  game = new Game(puzzle);
-  renderer.setLevel(game);
-  startAttempt();
+  // A best-effort puzzle competes in the band actually displayed.
+  puzzle.category = scoreKey({ ...params, difficulty: puzzle.rating });
+  loadPuzzle(puzzle);
 }
 
 function loadPuzzle(puzzle) {
-  genService.cancel();
+  generating?.cancel();
+  generating = null;
+  queue.clear();
   game = new Game(puzzle);
   renderer.setLevel(game);
   startAttempt();
@@ -236,7 +203,7 @@ function finishWin() {
   // they don't compete for records.
   lastRecords = game.puzzle.shared
     ? { bestTime: false, bestMoves: false }
-    : recordScore(scoreKey(settings), {
+    : recordScore(game.puzzle.category, {
         timeMs: settings.timer ? clock.ms : null,
         moves: game.moves,
         optimal: game.puzzle.optimal.moves,
@@ -256,6 +223,7 @@ const actions = {
     if (!fx) return;
     if (phase === 'ready') {
       phase = 'playing';
+      queue.preload(puzzleParams());
       if (settings.timer) clock.start();
     }
     renderer.update({ fx });
@@ -374,6 +342,7 @@ function bindParams() {
           settings[key] = key === 'boxes' ? Number(v) : v;
           saveSettings(settings);
           syncParams();
+          paramsChanged();
         },
       });
     };
@@ -477,6 +446,7 @@ let panelView = null;
 let customizeOpen = false; // survives panel rebuilds (e.g. preset clicks)
 
 function togglePanel(view) {
+  cancelImport();
   if (panelView === view && !panelEl.classList.contains('hidden')) {
     closePanel();
     return;
@@ -493,6 +463,7 @@ function togglePanel(view) {
 }
 
 function closePanel() {
+  cancelImport();
   panelEl.classList.add('hidden');
   $('panelScrim').classList.add('hidden');
   panelView = null;
@@ -625,6 +596,7 @@ function buildSettingsPanel() {
   check.innerHTML = `<input type="checkbox"${settings.austere ? ' checked' : ''}><span>austere mode</span>`;
   check.querySelector('input').onchange = (e) => {
     settings.austere = e.target.checked;
+    paramsChanged();
     saveSettings(settings);
   };
   body.appendChild(check);
@@ -648,7 +620,8 @@ function buildSettingsPanel() {
   const loadBtn = row.querySelector('.share-load');
   const status = document.createElement('p');
   status.className = 'panel-sub share-status';
-  const loadCode = () => {
+  const loadCode = async () => {
+    cancelImport();
     const code = codeInput.value.trim();
     if (!code) return;
     let level;
@@ -659,36 +632,33 @@ function buildSettingsPanel() {
       return;
     }
     status.textContent = 'solving…';
-    setTimeout(() => {
-      // budget beyond generator profiles: pasted levels get one honest try
-      const sol = solve(level, level.player, level.boxes, { maxNodes: 600000, maxMs: 8000 });
-      if (!sol) {
-        status.textContent = "couldn't solve that level — it may be broken or too hard.";
-        return;
-      }
-      if (!sol.moves) {
-        status.textContent = 'that level is already solved.';
-        return;
-      }
-      const score = rateScore(sol);
-      loadPuzzle({
-        ...level,
-        optimal: { moves: sol.moves, pushes: sol.pushes, switches: sol.switches },
-        score: Math.round(score),
-        rating: ratingOf(score),
-        shared: true,
-      });
-      closePanel();
-    });
+    const job = startJob({ level });
+    importing = job;
+    const puzzle = await job.promise;
+    if (job !== importing || !codeInput.isConnected) return;
+    importing = null;
+    if (!puzzle) {
+      status.textContent = "couldn't solve that level — it may be broken or too hard.";
+      return;
+    }
+    if (!puzzle.optimal.moves) {
+      status.textContent = 'that level is already solved.';
+      return;
+    }
+    loadPuzzle({ ...puzzle, shared: true });
+    closePanel();
   };
   codeInput.onkeydown = (e) => {
     if (e.key === 'Enter') loadCode();
   };
   codeInput.addEventListener('input', () => {
+    cancelImport();
+    status.textContent = '';
     loadBtn.disabled = !codeInput.value.trim();
   });
   loadBtn.onclick = loadCode;
   row.querySelector('.share-copy').onclick = async () => {
+    cancelImport();
     if (!game) {
       status.textContent = 'no level yet — generate one first.';
       return;
@@ -709,6 +679,7 @@ function buildSettingsPanel() {
 
   panelEl.appendChild(body);
   buildSettingsPanel.refresh = () => {
+    cancelImport();
     panelEl.replaceChildren();
     buildSettingsPanel();
   };
@@ -750,7 +721,7 @@ function buildScoresPanel() {
   if (!keys.length) {
     body.innerHTML = '<p class="panel-sub">no scores yet — solve a puzzle.</p>';
   } else {
-    const curKey = scoreKey(settings);
+    const curKey = game?.puzzle.category ?? scoreKey(settings);
     for (const k of keys) {
       const [, diff, size, boxes] = k.split('|');
       const s = all[k];
