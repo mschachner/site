@@ -4,7 +4,7 @@
 // load. The deploy workflow stamps VERSION with the commit, which retires
 // the previous cache on activation.
 
-const VERSION = '30a7b8f';
+const VERSION = '9045f68';
 const CACHE = 'sokoban-' + VERSION;
 
 const SHELL = [
