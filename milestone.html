@@ -5,32 +5,25 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <title>Milestone | Mark Schachner</title>
-    <link rel="canonical" href="https://mark-schachner.com/milestone.html" />
-    <link rel="stylesheet" href="/assets/css/styles.css">
+    <link rel="canonical" href="https://mark-schachner.com/milestone" />
+    <link rel="stylesheet" href="/assets/css/styles.css?milestone=2">
     <!-- fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap" rel="stylesheet">
-    <!-- favicon -->
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-    <link rel="manifest" href="/site.webmanifest">
-    <link rel="shortcut icon" href="/favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ae593b' d='M16 0 30 8v16l-14 8-14-8V8Z'/%3E%3C/svg%3E">
+    <meta name="description" content="Play Milestone, a strategy game by Mark Schachner, against seven computer opponents or a friend.">
+    <script defer src="/assets/js/header.js"></script>
+    <script defer src="/assets/js/milestone.js"></script>
   </head>
-  <body>
-    <header id="app-header"></header> <!-- header stored in header.js-->
-    <script src="/assets/js/header.js"></script>
-    <main>
-      <h1>Milestone</h1>
-      <p>Below is a playable version of Milestone, with rules and my own AI included. Please let me know about any bugs!</p>
-      <div id="milestone-container">
-        <iframe 
-          id="milestone-iframe"
-          title="Milestone"
-          src="https://mschachner.github.io/milestone/">
-        </iframe>
-      </div>
+  <body class="milestone-page">
+    <header id="app-header"></header>
+    <main id="milestone-container">
+      <iframe
+        id="milestone-iframe"
+        title="Milestone by Mark Schachner"
+        src="https://mschachner.github.io/milestone/">
+      </iframe>
     </main>
   </body>
 </html>

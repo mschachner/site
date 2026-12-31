@@ -472,12 +472,40 @@ th, td {
 
 
 /* Milestone page */
+#milestone-container {
+  margin: 0;
+}
 
 #milestone-iframe {
-  margin: 25px;
-  min-width: 65vw;
-  min-height: 90vh;
-  max-width: 100%;
+  display: block;
+  border: 0;
+  width: 100%;
+  height: max(550px, calc(100svh - var(--header-height)));
+}
+
+/* Let the game use the full screen as the navigation scrolls away. */
+@media (max-width: 900px), (max-height: 640px) {
+  .milestone-page #app-header {
+    position: static;
+  }
+}
+
+@media (max-width: 650px) {
+  .milestone-page .site-name {
+    font-size: 1.55rem;
+    padding: 8px 14px;
+  }
+  .milestone-page .nav-top {
+    padding-right: 10px;
+  }
+  .milestone-page nav ul {
+    padding: 0 6px 6px;
+    line-height: 1.3;
+  }
+  .milestone-page nav ul li {
+    font-size: .875rem;
+    padding: 5px 8px;
+  }
 }
 
 /* Leaper page */
@@ -497,16 +525,6 @@ th, td {
     width: 70%;
   }
 }
-
-@media only screen and (max-width: 990px) {
-  #milestone-iframe {
-    margin: 25px;
-    min-width: 90vw;
-    min-height: 75vh;
-    max-width: 100%;
-  }
-}
-
 
 @media only screen and (max-width: 870px) {
   #home {
@@ -531,23 +549,5 @@ th, td {
 
   .table-wrap {
     margin: 10px 30px;
-  }
-}
-
-@media only screen and (max-width: 710px) {
-  #milestone-iframe {
-    margin: 25px;
-    min-width: 90vw;
-    min-height: 1100px;
-    max-width: 100%;
-  }
-}
-
-@media only screen and (max-width: 440px) {
-  #milestone-iframe {
-    margin: 25px;
-    min-width: 90vw;
-    min-height: 100vh;
-    max-width: 100%;
   }
 }
