@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Page not found · Mark Schachner</title>
+    <link rel="stylesheet" href="/assets/css/styles.css">
+    <link rel="icon" href="/favicon.ico">
+  </head>
+  <body>
+    <header id="app-header"></header>
+    <main id="main-container">
+      <h1>404 · Page not found</h1>
+      <p>This link may be out of date. Try the <a href="/">home page</a>,
+        <a href="/research">research</a> or <a href="/projects">personal projects</a>.</p>
+    </main>
+    <script src="/assets/js/header.js"></script>
+    <script>
+      // A missing URL may be several directories deep.
+      for (const link of document.querySelectorAll('#app-header nav a')) {
+        const href = link.getAttribute('href');
+        if (/^[a-z_]+\.html$/.test(href)) link.href = '/' + href;
+      }
+    </script>
+  </body>
+</html>

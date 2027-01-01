@@ -1,10 +1,12 @@
 # mark-schachner.com
 
-The site is a GitHub Pages repo (`mschachner/site`) with a custom
-domain (`CNAME` → mark-schachner.com). Anything committed to `main` is served at
-`https://mark-schachner.com/<path>` within a couple of minutes of pushing.
+Cuboid serves this site with Caddy behind Cloudflare Tunnel. Every two minutes
+`site-pull.timer` fetches `main` from `mschachner/site` and hard-resets the
+checkout in `/srv/www/mark-schachner.com`. Make changes in Git. The live
+checkout is disposable. GitHub Pages settings, `CNAME` and `.nojekyll` are
+legacy and do not control production traffic.
 
-Each project lives in **its own repo**. A GitHub Actions workflow in the project
+Most projects live in **their own repos**. A GitHub Actions workflow in the project
 repo pushes its deployable files into a subdirectory of this repo on every push
 to `main`, so the site updates automatically. Never copy project files into this
 repo by hand — they'd be overwritten by the next automated deploy.
@@ -13,18 +15,18 @@ repo by hand — they'd be overwritten by the next automated deploy.
 
 | Path | Maintained how |
 | --- | --- |
-| `index.html`, `research.html`, `projects.html`, `teaching_outreach.html`, `logsem.html`, `milestone.html`, `movienight.html` | By hand, in this repo |
+| `404.html`, `index.html`, `research.html`, `projects.html`, `teaching_outreach.html`, `logsem.html`, `milestone.html`, `movienight.html` | By hand, in this repo |
 | `assets/` | By hand, in this repo (shared CSS, `header.js` nav, images, documents) |
 | `plates/` | By hand, in this repo — a permanent redirect to platesgame.com that migrates localStorage |
 | `cryptographer/` | Deploy target — pushed by `mschachner/cryptographer` |
 | `fences/` | Deploy target — pushed by the Fences+ repo |
 | `leaper/` | Deploy target — pushed by the Leaper repo |
 | `portfolio/` | Deploy target — pushed by the portfolio repo |
+| `redo/` | Published by the redo deploy script alongside its matching server build |
 | `sokoban/` | Deploy target — pushed by `mschachner/sokoban` |
 
 Deploy targets are overwritten wholesale on every push to the source repo's
-`main`; never edit them here. `.nojekyll` disables GitHub Pages' Jekyll pass so
-files beginning with `_` are served as-is.
+`main`; never edit them here. For redo, use its deploy script instead.
 
 ## One-time setup per project
 
@@ -132,7 +134,7 @@ browser console: 404s on assets almost always mean an absolute path or a wrong
   path resolves relative to the module, not the page.
 - **Don't deploy source-only files** (tests, configs, `node_modules`) — only
   what the browser fetches.
-- **GitHub Pages serves files as-is**: no server-side code; anything dynamic
+- **Caddy serves this tree as static files**: no server-side code; anything dynamic
   must run client-side or call an external API.
 - **Race conditions**: two project workflows pushing at the same moment can
   conflict; the loser fails on `git push`. Just re-run the failed job.
